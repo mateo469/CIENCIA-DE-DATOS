@@ -1,55 +1,98 @@
 import dash
-from dash import dcc, html
-from dash.dependencies import Input, Output   # <-- Importar correctamente
+from dash import dcc, html, Input, Output
 import plotly.express as px
 import pandas as pd
 
 # Dataset de ejemplo
 df = px.data.gapminder()
 
-# Inicializar la app
+# Inicializar app
 app = dash.Dash(__name__)
 
-# Layout del dashboard
-app.layout = html.Div([
-    html.H1("🌍 Dashboard Interactivo - Gapminder", 
-            style={'textAlign': 'center', 'color': '#2C3E50'}),
+app.layout = html.Div(style={"fontFamily": "Arial", "padding": "20px"}, children=[
+    html.H1("🌍 Dashboard Mundial", style={"textAlign": "center"}),
 
+    # Filtros
     html.Div([
-        html.Label("Selecciona un continente:", style={'fontWeight': 'bold'}),
+        html.Label("Selecciona continente:"),
         dcc.Dropdown(
-            id='dropdown-continent',
-            options=[{'label': cont, 'value': cont} for cont in df['continent'].unique()],
-            value='Americas',
-            clearable=False,
-            style={'width': '50%'}
+            id="continent-dropdown",
+            options=[{"label": c, "value": c} for c in df["continent"].unique()],
+            value="Asia",
+            clearable=False
         ),
-    ], style={'padding': '20px'}),
+        html.Label("Selecciona año:"),
+        dcc.Slider(
+            id="year-slider",
+            min=df["year"].min(),
+            max=df["year"].max(),
+            step=5,
+            value=2007,
+            marks={str(y): str(y) for y in df["year"].unique()},
+        )
+    ], style={"marginBottom": "30px"}),
 
-    dcc.Graph(id='graph-scatter', style={'height': '70vh'}),
+    # KPIs
+    html.Div([
+        html.Div(id="kpi1", style={"width": "30%", "display": "inline-block", "textAlign": "center"}),
+        html.Div(id="kpi2", style={"width": "30%", "display": "inline-block", "textAlign": "center"}),
+        html.Div(id="kpi3", style={"width": "30%", "display": "inline-block", "textAlign": "center"})
+    ], style={"marginBottom": "40px"}),
 
-    html.Div("📊 Datos interactivos en tiempo real", 
-             style={'textAlign': 'center', 'marginTop': '20px', 'fontSize': '18px'})
+    # Gráficas
+    dcc.Graph(id="scatter-plot"),
+    dcc.Graph(id="bar-plot")
 ])
 
-# Callback para actualizar gráfico
+# Callbacks
 @app.callback(
-    Output('graph-scatter', 'figure'),   # <-- corregido
-    [Input('dropdown-continent', 'value')]  # <-- corregido
+    [Output("scatter-plot", "figure"),
+     Output("bar-plot", "figure"),
+     Output("kpi1", "children"),
+     Output("kpi2", "children"),
+     Output("kpi3", "children")],
+    [Input("continent-dropdown", "value"),
+     Input("year-slider", "value")]
 )
-def update_graph(selected_continent):
-    dff = df[df['continent'] == selected_continent]
-    fig = px.scatter(
-        dff, x="gdpPercap", y="lifeExp", animation_frame="year", animation_group="country",
-        size="pop", color="country", hover_name="country", log_x=True, size_max=60,
-        template="plotly_dark", title=f"Evolución de {selected_continent}"
-    )
-    fig.update_layout(
-        margin=dict(l=20, r=20, t=60, b=20),
-        paper_bgcolor="#1E1E1E",
-        font=dict(color="white")
-    )
-    return fig
+def update_dashboard(continent, year):
+    dff = df[(df["continent"] == continent) & (df["year"] == year)]
 
-if __name__ == '__main__':
+    # Gráfico de dispersión
+    scatter = px.scatter(
+        dff, x="gdpPercap", y="lifeExp",
+        size="pop", color="country", hover_name="country",
+        log_x=True, size_max=60,
+        title=f"Relación PIB per cápita vs Esperanza de vida ({continent}, {year})"
+    )
+
+    # Gráfico de barras
+    bar = px.bar(
+        dff, x="country", y="pop", color="country",
+        title=f"Población por país ({continent}, {year})"
+    )
+
+    # KPIs
+    avg_life = round(dff["lifeExp"].mean(), 1)
+    avg_gdp = round(dff["gdpPercap"].mean(), 1)
+    total_pop = f"{dff['pop'].sum():,}"
+
+    kpi1 = html.Div([
+        html.H3("🧬 Vida promedio"),
+        html.H2(f"{avg_life} años")
+    ], style={"background": "#e3f2fd", "padding": "15px", "borderRadius": "10px"})
+
+    kpi2 = html.Div([
+        html.H3("💰 PIB per cápita"),
+        html.H2(f"${avg_gdp}")
+    ], style={"background": "#e8f5e9", "padding": "15px", "borderRadius": "10px"})
+
+    kpi3 = html.Div([
+        html.H3("👥 Población total"),
+        html.H2(total_pop)
+    ], style={"background": "#fff3e0", "padding": "15px", "borderRadius": "10px"})
+
+    return scatter, bar, kpi1, kpi2, kpi3
+
+
+if __name__ == "__main__":
     app.run(debug=True)
